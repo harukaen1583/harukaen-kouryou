@@ -57,6 +57,26 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 details p,details li{font-size:14px}
 a{color:var(--green)}
 [hidden]{display:none!important}
+.pages{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--deep);padding:10px max(4vw,14px)}
+.pages button{min-height:46px;border:0;border-radius:10px;background:#ffffff1f;color:#f4f1e8;font:700 17px "Zen Kaku Gothic New",sans-serif}
+.pages button[aria-pressed=true]{background:var(--card);color:var(--green)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{flex:1 1 auto;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:700 15px/1.2 "Zen Kaku Gothic New",sans-serif}
+.chips button small{display:block;font-size:11px;font-weight:400}
+.chips button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.pages button:focus-visible,.chips button:focus-visible,.tabs button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.cmp{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.cmp .nm{font-weight:700;white-space:nowrap}
+.cmp .track{height:12px;border-radius:4px;background:#ece7d8;overflow:hidden}
+.cmp .track i{display:block;height:100%;border-radius:0 4px 4px 0}
+.cmp .val{text-align:right;white-space:nowrap;font-size:13px;color:var(--mute)}
+.cmp .val b{font-size:22px;color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:10px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+#chart{display:block;width:100%;height:250px;margin-top:6px;touch-action:pan-y}
+.tip{font-size:14px;min-height:3.2em;margin-top:4px;padding:8px 12px;border-radius:10px;background:var(--bg)}
+.log .pct{font-size:14px;font-weight:700;color:var(--green)}
+.log .pct.off{font-weight:400;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -64,7 +84,11 @@ a{color:var(--green)}
   <h1>春香園 光量計</h1>
   <p>インカメラに紙を貼って撮るだけで 照度(lx)→光合成の光(PPFD)</p>
 </header>
-<section class="meter" aria-live="polite">
+<div class="pages" role="group" aria-label="画面の切り替え">
+  <button id="gMeasure" aria-pressed="true">測る</button>
+  <button id="gRecords" aria-pressed="false">記録</button>
+</div>
+<section class="meter" id="meter" aria-live="polite">
   <div class="fig"><svg id="gauge" role="img" aria-label="PPFDメーター"></svg></div>
   <div class="big" id="ppfd">—<small>µmol/m²/s</small></div>
   <div class="sub" id="lux">照度 — lx</div>
@@ -79,7 +103,7 @@ a{color:var(--green)}
     <button class="btn" id="keyBtn" style="margin-top:10px">はじめる</button>
     <p class="note" id="keyMsg"></p>
   </div>
-  <div class="card" id="mainCard">
+  <div class="card" id="mainCard" data-page="measure">
     <div class="tabs" role="group" aria-label="測り方">
       <button id="tCam" aria-pressed="true">カメラで測る</button>
       <button id="tMan" aria-pressed="false">数値を入れる</button>
@@ -115,6 +139,10 @@ a{color:var(--green)}
       <div><label for="rowNo">何列目</label>
         <select id="rowNo"></select></div>
     </div>
+    <div id="wxBox">
+      <label id="wxLabel">撮ったときの天気</label>
+      <div class="chips" id="wx" role="group" aria-labelledby="wxLabel"></div>
+    </div>
     <label for="memo">メモ</label>
     <input id="memo" placeholder="例 株元の高さ・晴れ">
     <div class="msg" id="msg"></div>
@@ -123,13 +151,41 @@ a{color:var(--green)}
     <button class="btn sec" id="resend" style="margin-top:8px" hidden>まだ送れていない記録を送る</button>
   </div>
 
-  <div class="card">
-    <h2>記録(新しい順 50件)</h2>
+  <div class="card" data-page="records" hidden>
+    <label id="fwLabel" style="margin-top:0">天気でしぼる</label>
+    <div class="chips" id="fWx" role="group" aria-labelledby="fwLabel"></div>
+    <label id="fhLabel">場所でしぼる(グラフと一覧)</label>
+    <div class="chips" id="fHouse" role="group" aria-labelledby="fhLabel"></div>
+  </div>
+
+  <div class="card" data-page="records" hidden>
+    <h2>屋外の光の何%が入っているか</h2>
+    <div id="cmp"></div>
+    <p class="note" id="cmpNote"></p>
+    <details>
+      <summary>計算のしかた・測り方</summary>
+      <p>ハウスの照度 ÷ 屋外の照度。前後30分以内で一番近い屋外の記録と比べます。天気が違う組は平均に入れません。</p>
+      <p>屋外 → 0番 → 2番 → 屋外 の順に、続けて測るのがおすすめです。</p>
+    </details>
+  </div>
+
+  <div class="card" data-page="records" hidden>
+    <h2>日ごとの PPFD(その日の平均)</h2>
+    <div class="chips" id="fRange" role="group" aria-label="グラフの期間"></div>
+    <div class="legend" id="legend"></div>
+    <svg id="chart" role="img" aria-label="日ごとのPPFDのグラフ。数字は下の記録の一覧にあります"></svg>
+    <div class="tip" id="tip"></div>
+  </div>
+
+  <div class="card" data-page="records" hidden>
+    <h2 id="logTitle">記録</h2>
+    <div class="msg" id="logMsg"></div>
     <ul class="log" id="log"><li class="empty">読み込み中…</li></ul>
+    <button class="btn sec" id="more" style="margin-top:8px" hidden>もっと見る</button>
     <p class="note">全部の記録はスプレッドシート「光量記録データ」に入っています。<a id="sheetLink" href="#" hidden>スプレッドシートを開く</a></p>
   </div>
 
-  <div class="card guide">
+  <div class="card guide" data-page="measure">
     <h2>イチゴの光の目安 (PPFD)</h2>
     <div><span>400以上</span><span>光飽和点付近。これ以上は光合成がほぼ増えない</span></div>
     <div><span>250〜400</span><span>まずまず。曇りの日はここを下回りやすい</span></div>
@@ -138,7 +194,7 @@ a{color:var(--green)}
     <p class="note">光飽和点 約400 µmol/m²/s は佐賀県・熊本県の試験報告による目安。</p>
   </div>
 
-  <div class="card">
+  <div class="card" data-page="measure">
     <details>
       <summary>照度計と合わせて精度を上げる(校正)</summary>
       <p>照度計を借りられたら、同じ場所で同時に測り、照度計の値を入れてください。以後の測定が補正されます。校正係数はスプレッドシート側に保存されるので、携帯を替えても残ります。</p>
@@ -183,7 +239,10 @@ async function api(action,data){
 }
 
 let cal=1, cur=null, lastRaw=null, lastEx=null, records=[], pending=store.get('hl_pending',[]);
-$('src').value=store.get('hl_src','18.5');$('house').value=store.get('hl_house','0番ハウス');
+$('house').value=store.get('hl_house','0番ハウス');
+// 光の種類は場所に合わせる：屋内は前に選んだもの(はじめは白色LED)、ハウスと屋外は太陽光。あとから手で変えられる
+function srcByPlace(){$('src').value=$('house').value==='屋内'?store.get('hl_src_in','14'):'18.5'}
+srcByPlace();
 
 // ---- メーター ----
 const gauge=$('gauge'),MAX=800;
@@ -208,18 +267,47 @@ const ro=new ResizeObserver(()=>drawGauge(cur&&cur.ppfd));ro.observe(gauge);
 
 function verdict(p){return p>=400?'光は十分(飽和点以上)':p>=250?'まずまず':p>=100?'不足気味':'かなり不足'}
 const fmt=n=>Math.round(Number(n)||0).toLocaleString('ja-JP');
-function show(lux,how){
+// ts は写真に残っていた撮影時刻(分からないときは null)
+function show(lux,how,ts){
   const ppfd=lux/1000*parseFloat($('src').value);
-  cur={lux,ppfd,how};
+  cur={lux,ppfd,how,ts:ts||null};
   $('ppfd').innerHTML=fmt(ppfd)+'<small>µmol/m²/s</small>';
   $('lux').textContent='照度 '+fmt(lux)+' lx'+(how==='cam'&&cal!==1?'(校正済み)':'');
   $('verdict').textContent=verdict(ppfd);
-  $('save').disabled=false;
-  drawGauge(ppfd);
+  drawGauge(ppfd);renderWx();
 }
+// 同じ測定を2回記録しないように、記録したかどうかを覚えておく
+const saved={cam:false,man:false};
+const canSave=()=>!!cur&&!saved[cur.how];
+
+// ---- 撮ったときの天気 ----
+const WEATHERS=['快晴','晴れ','薄曇り','曇り','雨'],NEAR=30*60*1000;
+let wx=store.get('hl_weather',null); // {w:天気, ts:その天気の時刻}
+const wxTime=()=>canSave()&&cur.ts||Date.now();
+const wxNow=()=>wx&&WEATHERS.includes(wx.w)&&Math.abs(wxTime()-wx.ts)<=NEAR?wx.w:'';
+function chips(id,items,now,pick){
+  const box=$(id);box.innerHTML='';
+  items.forEach(([v,label,small])=>{const b=document.createElement('button');b.type='button';b.textContent=label;
+    if(small){const s=document.createElement('small');s.textContent=small;b.append(s)}
+    b.setAttribute('aria-pressed',v===now);b.onclick=()=>pick(v);box.append(b)});
+}
+function renderWx(){
+  const inside=$('house').value==='屋内',w=wxNow();
+  $('wxBox').hidden=inside;
+  chips('wx',WEATHERS.map(x=>[x,x,x==='晴れ'?'雲あり':'']),w,v=>{wx={w:v,ts:wxTime()};store.set('hl_weather',wx);renderWx()});
+  $('save').disabled=!canSave()||(!inside&&!w);
+  $('save').textContent=canSave()&&!inside&&!w?'天気を選ぶと記録できます':'この値を記録する';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderWx()});
 function msg(t){$('msg').textContent=t}
 
 // ---- 写真の撮影情報(EXIF) ----
+// 「2026:12:27 13:42:05」の形の撮影時刻を読む。おかしな時刻(未来・古すぎる)は使わない
+function shotTime(s){
+  const m=/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(s||'');if(!m)return null;
+  const d=new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime();
+  return d>Date.UTC(2015,0,1)&&d<=Date.now()+5*60*1000?d:null;
+}
 function readExif(buf){
   const dv=new DataView(buf);
   if(dv.byteLength<4||dv.getUint16(0)!==0xFFD8)return null;
@@ -231,14 +319,15 @@ function readExif(buf){
       const u16=p=>dv.getUint16(p,le),u32=p=>dv.getUint32(p,le);
       const ifd=off=>{const tags={};const n=u16(t+off);
         for(let i=0;i<n;i++){const e=t+off+2+i*12,tag=u16(e),type=u16(e+2);
-          if(type===3)tags[tag]=u16(e+8);
+          if(type===2&&(tag===0x9003||tag===0x0132)){const p=t+u32(e+8);let s='';for(let k=0;k<19&&p+k<dv.byteLength;k++)s+=String.fromCharCode(dv.getUint8(p+k));tags[tag]=s}
+          else if(type===3)tags[tag]=u16(e+8);
           else if(type===4)tags[tag]=u32(e+8);
           else if(type===5||type===10){const p=t+u32(e+8);const a=type===10?dv.getInt32(p,le):u32(p),b=type===10?dv.getInt32(p+4,le):u32(p+4);tags[tag]=b?a/b:0}}
         return tags};
       const i0=ifd(u32(t+4));
       if(!i0[0x8769])return null;
       const ex=ifd(i0[0x8769]);
-      return {t:ex[0x829A],N:ex[0x829D],iso:ex[0x8827]};
+      return {t:ex[0x829A],N:ex[0x829D],iso:ex[0x8827],ts:shotTime(ex[0x9003]||i0[0x0132])};
     }
     if((mk&0xFF00)!==0xFF00)break;
     o+=2+len;
@@ -268,15 +357,15 @@ async function onFile(e){
     const m=meanLinear(img);URL.revokeObjectURL(url);
     const L=12.5*N*N/(ex.t*ex.iso)*(Math.max(m,0.01)/0.18); // 紙の輝度 cd/m²
     const raw=Math.PI*L/0.3;                                 // 紙1枚の透過率 約0.3
-    lastRaw=raw;lastEx={t:ex.t,N,iso:ex.iso};
-    show(raw*cal,'cam');
-    msg((m>0.92?'白飛びしています。値が低めに出ている可能性があります。 ':'')+`撮影情報: 1/${Math.round(1/ex.t)}秒 F${N.toFixed(1)}${ex.N?'':'(記録なし)'} ISO${ex.iso}`);
+    lastRaw=raw;lastEx={t:ex.t,N,iso:ex.iso,ts:ex.ts};saved.cam=false;
+    show(raw*cal,'cam',ex.ts);
+    msg((ex.ts?'撮影時刻 '+when(ex.ts)+'。 ':'写真に撮影時刻がないので、記録を押した時刻を使います。 ')+(m>0.92?'白飛びしています。値が低めに出ている可能性があります。 ':'')+`撮影情報: 1/${Math.round(1/ex.t)}秒 F${N.toFixed(1)}${ex.N?'':'(記録なし)'} ISO${ex.iso}`);
   }catch(err){msg('写真を読み込めませんでした。もう一度撮影してください。')}
   e.target.value='';
 }
 $('file').addEventListener('change',onFile);$('file2').addEventListener('change',onFile);
-$('manLux').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>=0){lastEx=null;show(v,'man')}});
-$('src').addEventListener('change',()=>{store.set('hl_src',$('src').value);if(cur)show(cur.lux,cur.how)});
+$('manLux').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>=0){saved.man=false;show(v,'man')}});
+$('src').addEventListener('change',()=>{if($('house').value==='屋内')store.set('hl_src_in',$('src').value);if(cur)show(cur.lux,cur.how,cur.ts)});
 function tab(cam){$('tCam').setAttribute('aria-pressed',cam);$('tMan').setAttribute('aria-pressed',!cam);$('pCam').hidden=!cam;$('pMan').hidden=cam;msg('')}
 $('tCam').onclick=()=>tab(true);$('tMan').onclick=()=>tab(false);
 
@@ -296,28 +385,123 @@ function posName(){
   return (h.side?$('side').value:'')+$('rowNo').value;
 }
 $('side').value=store.get('hl_side','北');
-$('house').addEventListener('change',()=>{store.set('hl_house',$('house').value);fillRows()});
+$('house').addEventListener('change',()=>{store.set('hl_house',$('house').value);fillRows();srcByPlace();if(canSave())show(cur.lux,cur.how,cur.ts);else renderWx()});
 $('side').addEventListener('change',()=>store.set('hl_side',$('side').value));
 $('rowNo').addEventListener('change',()=>store.set('hl_row',$('rowNo').value));
 fillRows();
 
 // ---- 記録の表示 ----
-function renderLog(){
-  const ul=$('log');ul.innerHTML='';
-  const list=pending.map(r=>({...r,wait:true,time:new Date(r.ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})})).reverse().concat(records);
-  if(!list.length){ul.innerHTML='<li class="empty">まだ記録はありません</li>';return}
-  list.forEach(r=>{
-    const li=document.createElement('li');
-    const a=document.createElement('div');const b=document.createElement('b');b.textContent=fmt(r.ppfd);
-    const m=document.createElement('div');m.className='meta';
-    m.textContent=[r.time,r.house+(r.pos?' '+r.pos:''),fmt(r.lux)+' lx',r.src,r.memo||'',r.wait?'未送信':''].filter(Boolean).join('・');
-    a.append(b,m);
-    const v=document.createElement('span');v.className='meta';v.textContent=verdict(r.ppfd);
-    const x=document.createElement('button');x.textContent='×';x.setAttribute('aria-label','この記録を消す');
-    x.onclick=()=>removeRec(r,x);
-    li.append(a,v,x);ul.append(li);
-  });
+const HOUSES=['0番ハウス','1番ハウス','2番ハウス','3番ハウス'],PLACES=[...HOUSES,'屋外','屋内'];
+// ハウスの色は栽培管理アプリと同じ(0番 紫・2番 青緑・3番 茶)。形でも見分けられるようにする
+const LOOK={'0番ハウス':['#6d28d9','circle'],'1番ハウス':['#2563a8','diamond'],'2番ハウス':['#0f766e','square'],'3番ハウス':['#92400e','triangle'],'屋外':['#d97706','ring'],'屋内':['#6b7280','cross']};
+const shortName=h=>h.replace('ハウス','');
+let fW='',fH='',fDays=31,showN=30;
+function when(ts){const d=new Date(ts),y=d.getFullYear();return (y===new Date().getFullYear()?'':y+'/')+(d.getMonth()+1)+'/'+d.getDate()+' '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
+function allRecs(){
+  const have=new Set(records.map(r=>r.id));
+  return pending.filter(r=>!have.has(r.id)).map(r=>({...r,wait:true})).concat(records).sort((a,b)=>b.ts-a.ts);
 }
+// 校正係数が途中で変わっても比べられるように、校正する前の照度で割り算する
+const baseLux=r=>Number(r.lux)/(r.how==='インカメラ+紙'?(Number(r.cal)||1):1);
+function ratioOf(r,all){
+  if(!HOUSES.includes(r.house)||!r.ts)return null;
+  if(r.src!=='太陽光')return {why:'太陽光ではないため、屋外とは比べません'};
+  let o=null,gap=NEAR+1;
+  all.forEach(x=>{
+    if(x.house!=='屋外'||x.src!=='太陽光'||x.how!==r.how||!(baseLux(x)>0))return;
+    const g=Math.abs(x.ts-r.ts);if(g<gap){gap=g;o=x}
+  });
+  if(!o)return {why:'屋外の記録なし'};
+  const pct=baseLux(r)/baseLux(o)*100;
+  if(!r.weather||!o.weather)return {pct,bad:'天気の記録なし'};
+  if(r.weather!==o.weather)return {pct,bad:'天気が違います(屋外は'+o.weather+')'};
+  return {pct};
+}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const mark=(shape,x,y,c)=>{const s=5;
+  return shape==='circle'?`<circle cx="${x}" cy="${y}" r="${s}" fill="${c}" stroke="#fffdf7" stroke-width="1.5"/>`
+  :shape==='ring'?`<circle cx="${x}" cy="${y}" r="${s-1}" fill="#fffdf7" stroke="${c}" stroke-width="2.5"/>`
+  :shape==='square'?`<rect x="${x-s+.5}" y="${y-s+.5}" width="${2*s-1}" height="${2*s-1}" fill="${c}" stroke="#fffdf7" stroke-width="1.5"/>`
+  :shape==='diamond'?`<path d="M${x} ${y-s-1}L${x+s+1} ${y}L${x} ${y+s+1}L${x-s-1} ${y}Z" fill="${c}" stroke="#fffdf7" stroke-width="1.5"/>`
+  :shape==='triangle'?`<path d="M${x} ${y-s-1}L${x+s+1} ${y+s}L${x-s-1} ${y+s}Z" fill="${c}" stroke="#fffdf7" stroke-width="1.5"/>`
+  :`<path d="M${x-s} ${y-s}L${x+s} ${y+s}M${x+s} ${y-s}L${x-s} ${y+s}" stroke="${c}" stroke-width="2.5"/>`};
+
+function renderLog(){
+  chips('fWx',[['','すべて'],...WEATHERS.map(w=>[w,w])],fW,v=>{fW=v;showN=30;renderLog()});
+  chips('fHouse',[['','すべて'],...PLACES.map(p=>[p,shortName(p)])],fH,v=>{fH=v;showN=30;renderLog()});
+  chips('fRange',[[31,'1か月'],[92,'3か月'],[365,'1年']],fDays,v=>{fDays=v;renderLog()});
+  const all=allRecs(),byW=all.filter(r=>!fW||r.weather===fW),list=byW.filter(r=>!fH||r.house===fH);
+  renderCmp(byW,all);renderChart(list);
+  $('logTitle').textContent='記録 '+list.length+'件(新しい順)';
+  const ul=$('log');ul.innerHTML='';
+  if(!list.length)ul.append(el('li','empty',all.length?'この条件の記録はありません':'まだ記録はありません'));
+  list.slice(0,showN).forEach(r=>{
+    const li=el('li'),a=el('div');
+    a.append(el('b','',fmt(r.ppfd)),el('div','meta',[r.ts?when(r.ts):r.time,r.weather,r.house+(r.pos?' '+r.pos:''),fmt(r.lux)+' lx',r.src,r.memo||'',r.wait?'未送信':''].filter(Boolean).join('・')));
+    const q=ratioOf(r,all);
+    if(q)a.append(el('div','pct'+(q.pct==null||q.bad?' off':''),q.pct==null?q.why:'屋外の '+Math.round(q.pct)+'%'+(q.bad?'・'+q.bad:'')));
+    const x=el('button','','×');x.setAttribute('aria-label','この記録を消す');x.onclick=()=>removeRec(r,x);
+    li.append(a,el('span','meta',verdict(r.ppfd)),x);ul.append(li);
+  });
+  $('more').hidden=list.length<=showN;
+}
+$('more').onclick=()=>{showN+=50;renderLog()};
+
+function renderCmp(list,all){
+  const box=$('cmp');box.innerHTML='';let bad=0,none=0;const sum={};
+  list.forEach(r=>{const q=ratioOf(r,all);if(!q)return;if(q.pct==null){none++;return}if(q.bad){bad++;return}
+    const s=sum[r.house]||(sum[r.house]={t:0,n:0});s.t+=q.pct;s.n++});
+  HOUSES.forEach(h=>{const s=sum[h];if(!s)return;const p=s.t/s.n,row=el('div','cmp');
+    const tr=el('div','track'),i=el('i');i.style.width=Math.min(p,100)+'%';i.style.background=LOOK[h][0];tr.append(i);
+    const v=el('div','val');v.append(el('b','',Math.round(p)+'%'),' '+s.n+'回の平均');
+    row.append(el('span','nm',h),tr,v);box.append(row)});
+  if(!box.children.length)box.append(el('p','empty','まだ比べられる記録がありません。屋外とハウスを30分以内に続けて測ると、ここに出ます。'));
+  $('cmpNote').textContent=[bad?`天気が違う・天気の記録がないため外した記録 ${bad}件`:'',none?`屋外と比べられない記録 ${none}件`:''].filter(Boolean).join('、');
+}
+
+// 日ごとの平均。押した日の数字を下に出す
+function renderChart(list){
+  const svg=$('chart'),W=svg.clientWidth,H=250;if(!W)return;
+  const DAY=864e5,mid=ts=>{const d=new Date(ts);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY};
+  const end=mid(Date.now()),start=end-fDays+1,days={};
+  list.forEach(r=>{if(!r.ts)return;const d=mid(r.ts);if(d<start||d>end)return;
+    const s=(days[r.house]=days[r.house]||{}),c=s[d]||(s[d]={t:0,n:0});c.t+=Number(r.ppfd)||0;c.n++});
+  const names=PLACES.filter(p=>days[p]&&(p!=='屋内'||fH==='屋内'));
+  $('legend').innerHTML=names.map(p=>`<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${mark(LOOK[p][1],7,7,LOOK[p][0])}</svg>${shortName(p)}</span>`).join('');
+  let top=500;names.forEach(p=>Object.values(days[p]).forEach(c=>{top=Math.max(top,c.t/c.n)}));
+  const step=top<=500?100:top<=1000?200:500,max=Math.ceil(top/step)*step;
+  const L=40,R=12,T=16,B=26,X=d=>L+8+(d-start)/(fDays-1)*(W-L-R-16),Y=v=>T+(1-v/max)*(H-T-B);
+  const lab=d=>{const q=new Date(d*DAY);return (q.getUTCMonth()+1)+'/'+q.getUTCDate()};
+  let s='';
+  for(let v=0;v<=max;v+=step)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v?'#e6e0d0':'#b9b29e'}"/><text x="${L-6}" y="${Y(v)+4}" font-size="12" fill="#5b6b5f" text-anchor="end">${v}</text>`;
+  [0,1/3,2/3,1].forEach(k=>{const d=Math.round(start+k*(fDays-1));s+=`<text x="${X(d)}" y="${H-8}" font-size="12" fill="#5b6b5f" text-anchor="${k===1?'end':k?'middle':'start'}">${lab(d)}</text>`});
+  s+=`<line x1="${L}" x2="${W-R}" y1="${Y(400)}" y2="${Y(400)}" stroke="#d7263d" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${L+4}" y="${Y(400)-5}" font-size="12" font-weight="700" fill="#a81b2e">光飽和点 400</text>`;
+  s+='<line id="cross" y1="'+T+'" y2="'+(H-B)+'" stroke="#5b6b5f" visibility="hidden"/>';
+  names.forEach(p=>{const pts=Object.keys(days[p]).map(Number).sort((a,b)=>a-b).map(d=>[X(d),Y(days[p][d].t/days[p][d].n)]);
+    if(pts.length>1)s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${LOOK[p][0]}" stroke-width="2" stroke-linejoin="round"/>`;
+    pts.forEach(q=>s+=mark(LOOK[p][1],q[0],q[1],LOOK[p][0]))});
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+  const has=[...new Set(names.flatMap(p=>Object.keys(days[p]).map(Number)))];
+  $('tip').textContent=has.length?'グラフを押すと、その日の数字が出ます。':'この期間の記録はありません。';
+  svg.onpointerdown=svg.onpointermove=e=>{
+    if(!has.length)return;
+    const x=e.clientX-svg.getBoundingClientRect().left,d=has.reduce((a,b)=>Math.abs(X(b)-x)<Math.abs(X(a)-x)?b:a),c=svg.querySelector('#cross');
+    c.setAttribute('x1',X(d));c.setAttribute('x2',X(d));c.setAttribute('visibility','visible');
+    $('tip').textContent=lab(d)+'　'+names.filter(p=>days[p][d]).map(p=>`${shortName(p)} ${fmt(days[p][d].t/days[p][d].n)}(${days[p][d].n}回)`).join('　');
+  };
+}
+let chartW=0;
+new ResizeObserver(()=>{const w=$('chart').clientWidth;if(w&&w!==chartW){chartW=w;renderLog()}}).observe($('chart'));
+
+// ---- 「測る」「記録」の切り替え ----
+function page(rec){
+  $('gMeasure').setAttribute('aria-pressed',!rec);$('gRecords').setAttribute('aria-pressed',rec);
+  $('meter').hidden=rec;
+  document.querySelectorAll('[data-page]').forEach(c=>{c.hidden=(c.dataset.page==='records')!==rec});
+  $('logMsg').textContent='';window.scrollTo(0,0);
+  if(rec)renderLog();
+}
+$('gMeasure').onclick=()=>page(false);$('gRecords').onclick=()=>page(true);
 function setStatus(){
   const n=pending.length;
   $('status').className='status'+(n?' warn':'');
@@ -346,22 +530,26 @@ async function flush(){
   sending=false;$('resend').disabled=false;setStatus();await loadRecords();
 }
 $('save').onclick=()=>{
-  if(!cur)return;
-  const r={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:Date.now(),
+  renderWx();if(!canSave()||$('save').disabled)return;
+  const inside=$('house').value==='屋内';
+  const r={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:cur.ts||Date.now(),tsFrom:cur.ts?'撮影':'記録',weather:inside?'':wxNow(),
     house:$('house').value,pos:posName(),lux:Math.round(cur.lux),ppfd:Math.round(cur.ppfd),
     src:$('src').selectedOptions[0].textContent,how:cur.how==='cam'?'インカメラ+紙':'照度計の値',
     t:lastEx&&cur.how==='cam'?lastEx.t:'',N:lastEx&&cur.how==='cam'?lastEx.N:'',iso:lastEx&&cur.how==='cam'?lastEx.iso:'',
     cal:cur.how==='cam'?cal:'',memo:$('memo').value.trim()};
   pending.push(r);store.set('hl_pending',pending);
-  $('save').disabled=true;msg('記録しました');renderLog();setStatus();
+  saved[cur.how]=true;renderWx();
+  const q=ratioOf(r,allRecs());
+  msg('記録しました。'+(!q?'':q.pct==null?(q.why==='屋外の記録なし'?'前後30分以内に屋外も測ると、屋外の何%かが出ます。':q.why+'。'):'屋外の '+Math.round(q.pct)+'% です。'+(q.bad?q.bad+'。':'')));
+  renderLog();setStatus();
   flush();
 };
 $('resend').onclick=flush;
 async function removeRec(r,btn){
   if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='消す?';setTimeout(()=>{btn.dataset.armed='';btn.textContent='×'},3000);return}
   if(r.wait){pending=pending.filter(p=>p.id!==r.id);store.set('hl_pending',pending);renderLog();setStatus();return}
-  try{await api('deleteRecord',{id:r.id})}catch(e){msg('消せませんでした。電波のある場所でもう一度お試しください。')}
-  loadRecords();
+  try{await api('deleteRecord',{id:r.id})}catch(e){$('logMsg').textContent='消せませんでした。電波のある場所でもう一度お試しください。';return}
+  $('logMsg').textContent='';loadRecords();
 }
 
 // ---- 校正 ----
@@ -370,13 +558,13 @@ $('calBtn').onclick=async()=>{
   const v=parseFloat($('calLux').value);
   if(!lastRaw){$('calInfo').textContent='先にカメラで1回測ってください';return}
   if(!(v>0)){$('calInfo').textContent='照度計の値を入れてください';return}
-  cal=v/lastRaw;calInfo();show(lastRaw*cal,'cam');
+  cal=v/lastRaw;calInfo();show(lastRaw*cal,'cam',lastEx.ts);
   try{await api('saveCal',{cal})}catch(e){$('calInfo').textContent+='(保存できませんでした。電波のある場所でもう一度押してください)'}
 };
-$('calReset').onclick=async()=>{cal=1;calInfo();if(lastRaw)show(lastRaw,'cam');try{await api('saveCal',{cal:1})}catch(e){}};
+$('calReset').onclick=async()=>{cal=1;calInfo();if(lastRaw)show(lastRaw,'cam',lastEx.ts);try{await api('saveCal',{cal:1})}catch(e){}};
 
 // ---- 起動 ----
-calInfo();drawGauge(null);renderLog();setStatus();
+calInfo();drawGauge(null);renderWx();renderLog();setStatus();
 $('keyBtn').onclick=async()=>{const k=$('keyInput').value.trim();if(!k){$('keyMsg').textContent='合言葉を入れてください';return}
   setKey(k);$('keyInput').value='';$('keyMsg').textContent='確かめています…';await loadRecords();if(!$('keyCard').hidden&&getKey())$('keyMsg').textContent='つながりませんでした。電波を確かめてもう一度押してください。';if(pending.length)flush()};
 $('keyInput').onkeydown=e=>{if(e.key==='Enter')$('keyBtn').click()};
