@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>春香園 光量計</title>
+<meta name="theme-color" content="#163f25">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="光量計">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f1e8;--card:#fffdf7;--ink:#18261c;--mute:#5b6b5f;--line:#d9d3c2;--green:#1f5a34;--deep:#163f25;--red:#d7263d;--amber:#e0a100}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--deep);color:#f4f1e8;padding:16px max(5vw,16px) 0}
+header h1{margin:0;font-size:22px;font-weight:900;line-height:1.2}
+header p{margin:2px 0 0;font-size:13px;opacity:.8}
+.meter{background:var(--deep);color:#f4f1e8;padding:6px max(5vw,16px) 22px;text-align:center}
+.fig{position:relative;height:clamp(190px,50vw,280px);max-width:520px;margin:0 auto}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.big{font-size:clamp(48px,15vw,76px);font-weight:900;line-height:1;margin-top:-8px;white-space:nowrap}
+.big small{font-size:16px;font-weight:700;margin-left:4px}
+.sub{font-size:15px;opacity:.85;margin-top:6px}
+.verdict{display:inline-block;margin-top:10px;padding:6px 14px;border-radius:99px;font-weight:700;font-size:15px;background:#ffffff1f}
+main{max-width:620px;margin:0 auto;padding:16px max(4vw,14px) 40px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 8px;font-size:17px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+select,input{width:100%;font:16px "Zen Kaku Gothic New",sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;border:0;border-radius:14px;font:700 18px "Zen Kaku Gothic New",sans-serif;background:var(--red);color:#fff;cursor:pointer}
+.btn.sec{background:transparent;color:var(--green);border:2px solid var(--green);min-height:44px;font-size:15px}
+.btn:disabled{opacity:.45}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.msg{font-size:14px;margin-top:10px;padding:10px 12px;border-radius:10px;background:#fbeee0}
+.msg:empty{display:none}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--line);padding:4px;border-radius:12px;margin-bottom:12px}
+.tabs button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--ink);font:700 15px "Zen Kaku Gothic New",sans-serif}
+.tabs button[aria-pressed=true]{background:var(--card);color:var(--green)}
+.status{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:10px;padding:10px 12px;border-radius:10px;background:#e8f0e2}
+.status.warn{background:#fbeee0}
+.status b{white-space:nowrap}
+.log{list-style:none;margin:0;padding:0}
+.log li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.log b{font-size:20px;white-space:nowrap}
+.log .meta{font-size:13px;color:var(--mute)}
+.log button{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--mute);font-size:20px}
+.empty{color:var(--mute);font-size:14px;display:block!important}
+.guide div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.guide span:first-child{font-weight:700;white-space:nowrap}
+details summary{cursor:pointer;font-weight:700;min-height:32px}
+details p,details li{font-size:14px}
+a{color:var(--green)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>春香園 光量計</h1>
+  <p>インカメラに紙を貼って撮るだけで 照度(lx)→光合成の光(PPFD)</p>
+</header>
+<section class="meter" aria-live="polite">
+  <div class="fig"><svg id="gauge" role="img" aria-label="PPFDメーター"></svg></div>
+  <div class="big" id="ppfd">—<small>µmol/m²/s</small></div>
+  <div class="sub" id="lux">照度 — lx</div>
+  <div class="verdict" id="verdict">まだ測っていません</div>
+</section>
+
+<main>
+  <div class="card" id="keyCard" hidden>
+    <h2>合言葉</h2>
+    <p class="note" style="margin-top:0">はじめに一度だけ、ほかの春香園アプリと同じ合言葉を入れてください。このスマホが覚えておきます。</p>
+    <input id="keyInput" type="password" autocomplete="off" aria-label="合言葉">
+    <button class="btn" id="keyBtn" style="margin-top:10px">はじめる</button>
+    <p class="note" id="keyMsg"></p>
+  </div>
+  <div class="card" id="mainCard">
+    <div class="tabs" role="group" aria-label="測り方">
+      <button id="tCam" aria-pressed="true">カメラで測る</button>
+      <button id="tMan" aria-pressed="false">数値を入れる</button>
+    </div>
+    <div id="pCam">
+      <p class="note" style="margin:0 0 12px">インカメラ(画面側のカメラ)に白いコピー用紙を小さく切って貼ります。画面を上にして水平の板に置き、そのままシャッターを押します。画面の明るさは一番暗くしてください。</p>
+      <label for="file" class="btn">📷 インカメラで撮って測る</label>
+      <input type="file" id="file" accept="image/*" capture="user">
+      <label for="file2" class="btn sec" style="margin-top:8px">🖼 撮った写真から選ぶ</label>
+      <input type="file" id="file2" accept="image/*">
+      <p class="note">背面カメラで開いたときは、カメラの画面の切り替えボタンで前面にしてください。</p>
+    </div>
+    <div id="pMan" hidden>
+      <label for="manLux">照度計の値 (lx)</label>
+      <input id="manLux" type="number" inputmode="decimal" min="0" placeholder="例 25000">
+    </div>
+    <div class="row">
+      <div><label for="src">光の種類</label>
+        <select id="src">
+          <option value="18.5">太陽光</option>
+          <option value="14">白色LED</option>
+          <option value="13.5">蛍光灯</option>
+          <option value="12.2">高圧ナトリウム灯</option>
+        </select></div>
+      <div><label for="house">場所</label>
+        <select id="house">
+          <option>0番ハウス</option><option>1番ハウス</option><option>2番ハウス</option><option>3番ハウス</option><option>屋外</option><option>屋内</option>
+        </select></div>
+    </div>
+    <div class="row" id="posRow">
+      <div id="sideBox"><label for="side">北・南</label>
+        <select id="side"><option>北</option><option>南</option></select></div>
+      <div><label for="rowNo">何列目</label>
+        <select id="rowNo"></select></div>
+    </div>
+    <label for="memo">メモ</label>
+    <input id="memo" placeholder="例 株元の高さ・晴れ">
+    <div class="msg" id="msg"></div>
+    <button class="btn sec" id="save" style="margin-top:12px" disabled>この値を記録する</button>
+    <div class="status" id="status"><span id="statusTxt">記録の保存先を確認中…</span></div>
+    <button class="btn sec" id="resend" style="margin-top:8px" hidden>まだ送れていない記録を送る</button>
+  </div>
+
+  <div class="card">
+    <h2>記録(新しい順 50件)</h2>
+    <ul class="log" id="log"><li class="empty">読み込み中…</li></ul>
+    <p class="note">全部の記録はスプレッドシート「光量記録データ」に入っています。<a id="sheetLink" href="#" hidden>スプレッドシートを開く</a></p>
+  </div>
+
+  <div class="card guide">
+    <h2>イチゴの光の目安 (PPFD)</h2>
+    <div><span>400以上</span><span>光飽和点付近。これ以上は光合成がほぼ増えない</span></div>
+    <div><span>250〜400</span><span>まずまず。曇りの日はここを下回りやすい</span></div>
+    <div><span>100〜250</span><span>不足気味。厳寒期の曇天はこのあたり</span></div>
+    <div><span>100未満</span><span>かなり不足。補光を検討する明るさ</span></div>
+    <p class="note">光飽和点 約400 µmol/m²/s は佐賀県・熊本県の試験報告による目安。</p>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>照度計と合わせて精度を上げる(校正)</summary>
+      <p>照度計を借りられたら、同じ場所で同時に測り、照度計の値を入れてください。以後の測定が補正されます。校正係数はスプレッドシート側に保存されるので、携帯を替えても残ります。</p>
+      <label for="calLux">そのときの照度計の値 (lx)</label>
+      <input id="calLux" type="number" inputmode="decimal" min="0">
+      <div class="row" style="margin-top:10px">
+        <button class="btn sec" id="calBtn">直前の測定で校正</button>
+        <button class="btn sec" id="calReset">校正を戻す</button>
+      </div>
+      <p class="note" id="calInfo"></p>
+    </details>
+    <details>
+      <summary>しくみ</summary>
+      <ul>
+        <li>写真に記録されたシャッター速度・絞り(F値)・ISO感度と写真の明るさから、紙を通った光の量を計算し、紙が光を約3割通すとして照度に戻します。</li>
+        <li>PPFD = 照度(klx) × 換算係数。太陽光は 18.5、白色LEDは約14。</li>
+        <li>F値が写真に記録されていないときは F1.8 として計算します。</li>
+      </ul>
+    </details>
+  </div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const API_URL='https://script.google.com/macros/s/AKfycbxsVY65h0IaH-RuxU5-IGCSVqBeiRKnyDVE6bXlXBj6KYMoVDVG7llPCK5n3cc4UzfTUA/exec';
+let memKey='';
+function getKey(){try{return localStorage.getItem('kouryou_key')||''}catch(e){return memKey}}
+function setKey(k){memKey=k;try{k?localStorage.setItem('kouryou_key',k):localStorage.removeItem('kouryou_key')}catch(e){}}
+function showKey(m){$('keyCard').hidden=false;$('keyMsg').textContent=m||''}
+async function api(action,data){
+  let r;
+  try{r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:getKey(),action,data})})}
+  catch(e){throw new Error('net')}
+  if(!r.ok)throw new Error('通信できませんでした('+r.status+')');
+  const j=await r.json();
+  if(j&&j.auth){setKey('');showKey('合言葉が違います。もう一度入れてください。');throw new Error('auth')}
+  if(!j||!j.ok)throw new Error(j&&j.error||'保存先から返事がありませんでした');
+  return j;
+}
+
+let cal=1, cur=null, lastRaw=null, lastEx=null, records=[], pending=store.get('hl_pending',[]);
+$('src').value=store.get('hl_src','18.5');$('house').value=store.get('hl_house','0番ハウス');
+
+// ---- メーター ----
+const gauge=$('gauge'),MAX=800;
+function drawGauge(v){
+  const W=gauge.clientWidth||320,H=gauge.clientHeight||220;
+  const cx=W/2,cy=H*0.9,r=Math.min(W*0.42,H*0.8);
+  const ang=x=>Math.PI*(1-Math.min(Math.max(x,0),MAX)/MAX);
+  const pt=(x,rr)=>[cx+rr*Math.cos(ang(x)),cy-rr*Math.sin(ang(x))];
+  const arc=(a,b,col)=>{const p1=pt(a,r),p2=pt(b,r);return `<path d="M${p1} A${r} ${r} 0 0 1 ${p2}" stroke="${col}" stroke-width="${r*0.14}" fill="none"/>`};
+  let s=arc(0,100,'#7a8f7f')+arc(100,250,'#c9a227')+arc(250,400,'#8cc79a')+arc(400,MAX,'#4fbf6f');
+  for(let x=0;x<=MAX;x+=100){const a=pt(x,r*0.8),b=pt(x,r*0.88);
+    s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#f4f1e8" stroke-opacity=".6" stroke-width="2"/>`;
+    if(x%200===0&&W>260){const t=pt(x,r*0.68);s+=`<text x="${t[0]}" y="${t[1]+4}" fill="#f4f1e8" fill-opacity=".7" font-size="12" text-anchor="middle">${x}</text>`}}
+  const m1=pt(400,r*1.12),m2=pt(400,r*0.92);
+  s+=`<line x1="${m1[0]}" y1="${m1[1]}" x2="${m2[0]}" y2="${m2[1]}" stroke="#d7263d" stroke-width="4"/>`;
+  const lt=pt(400,r*1.2);s+=`<text x="${lt[0]+6}" y="${lt[1]}" fill="#ffb3bd" font-size="12" font-weight="700">飽和点 400</text>`;
+  if(v!=null){const n=pt(v,r*0.86);s+=`<line x1="${cx}" y1="${cy}" x2="${n[0]}" y2="${n[1]}" stroke="#d7263d" stroke-width="5" stroke-linecap="round"/>`}
+  s+=`<circle cx="${cx}" cy="${cy}" r="${r*0.07}" fill="#d7263d"/>`;
+  gauge.innerHTML=s;
+}
+const ro=new ResizeObserver(()=>drawGauge(cur&&cur.ppfd));ro.observe(gauge);
+
+function verdict(p){return p>=400?'光は十分(飽和点以上)':p>=250?'まずまず':p>=100?'不足気味':'かなり不足'}
+const fmt=n=>Math.round(Number(n)||0).toLocaleString('ja-JP');
+function show(lux,how){
+  const ppfd=lux/1000*parseFloat($('src').value);
+  cur={lux,ppfd,how};
+  $('ppfd').innerHTML=fmt(ppfd)+'<small>µmol/m²/s</small>';
+  $('lux').textContent='照度 '+fmt(lux)+' lx'+(how==='cam'&&cal!==1?'(校正済み)':'');
+  $('verdict').textContent=verdict(ppfd);
+  $('save').disabled=false;
+  drawGauge(ppfd);
+}
+function msg(t){$('msg').textContent=t}
+
+// ---- 写真の撮影情報(EXIF) ----
+function readExif(buf){
+  const dv=new DataView(buf);
+  if(dv.byteLength<4||dv.getUint16(0)!==0xFFD8)return null;
+  let o=2;
+  while(o<dv.byteLength-4){
+    const mk=dv.getUint16(o),len=dv.getUint16(o+2);
+    if(mk===0xFFE1&&dv.getUint32(o+4)===0x45786966){
+      const t=o+10,le=dv.getUint16(t)===0x4949;
+      const u16=p=>dv.getUint16(p,le),u32=p=>dv.getUint32(p,le);
+      const ifd=off=>{const tags={};const n=u16(t+off);
+        for(let i=0;i<n;i++){const e=t+off+2+i*12,tag=u16(e),type=u16(e+2);
+          if(type===3)tags[tag]=u16(e+8);
+          else if(type===4)tags[tag]=u32(e+8);
+          else if(type===5||type===10){const p=t+u32(e+8);const a=type===10?dv.getInt32(p,le):u32(p),b=type===10?dv.getInt32(p+4,le):u32(p+4);tags[tag]=b?a/b:0}}
+        return tags};
+      const i0=ifd(u32(t+4));
+      if(!i0[0x8769])return null;
+      const ex=ifd(i0[0x8769]);
+      return {t:ex[0x829A],N:ex[0x829D],iso:ex[0x8827]};
+    }
+    if((mk&0xFF00)!==0xFF00)break;
+    o+=2+len;
+  }
+  return null;
+}
+function meanLinear(img){
+  const c=document.createElement('canvas'),S=64;c.width=S;c.height=S;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  const w=img.naturalWidth,h=img.naturalHeight;
+  g.drawImage(img,w*0.2,h*0.2,w*0.6,h*0.6,0,0,S,S);
+  const d=g.getImageData(0,0,S,S).data;let sum=0;
+  const lin=v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4};
+  for(let i=0;i<d.length;i+=4)sum+=0.2126*lin(d[i])+0.7152*lin(d[i+1])+0.0722*lin(d[i+2]);
+  return sum/(S*S);
+}
+async function onFile(e){
+  const f=e.target.files[0];if(!f)return;
+  msg('計算中…');
+  try{
+    const buf=await f.arrayBuffer();
+    const ex=readExif(buf);
+    if(!ex||!ex.t||!ex.iso){msg('この写真には撮影情報(シャッター速度・ISO)が残っていませんでした。撮り直すか、「数値を入れる」をお使いください。');e.target.value='';return}
+    const N=ex.N||1.8;
+    const url=URL.createObjectURL(f);const img=new Image();
+    await new Promise((ok,ng)=>{img.onload=ok;img.onerror=ng;img.src=url});
+    const m=meanLinear(img);URL.revokeObjectURL(url);
+    const L=12.5*N*N/(ex.t*ex.iso)*(Math.max(m,0.01)/0.18); // 紙の輝度 cd/m²
+    const raw=Math.PI*L/0.3;                                 // 紙1枚の透過率 約0.3
+    lastRaw=raw;lastEx={t:ex.t,N,iso:ex.iso};
+    show(raw*cal,'cam');
+    msg((m>0.92?'白飛びしています。値が低めに出ている可能性があります。 ':'')+`撮影情報: 1/${Math.round(1/ex.t)}秒 F${N.toFixed(1)}${ex.N?'':'(記録なし)'} ISO${ex.iso}`);
+  }catch(err){msg('写真を読み込めませんでした。もう一度撮影してください。')}
+  e.target.value='';
+}
+$('file').addEventListener('change',onFile);$('file2').addEventListener('change',onFile);
+$('manLux').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>=0){lastEx=null;show(v,'man')}});
+$('src').addEventListener('change',()=>{store.set('hl_src',$('src').value);if(cur)show(cur.lux,cur.how)});
+function tab(cam){$('tCam').setAttribute('aria-pressed',cam);$('tMan').setAttribute('aria-pressed',!cam);$('pCam').hidden=!cam;$('pMan').hidden=cam;msg('')}
+$('tCam').onclick=()=>tab(true);$('tMan').onclick=()=>tab(false);
+
+// ---- 場所(ベッドの呼び名:北5 / 3番は 5) ----
+const ROWS={'0番ハウス':{side:true,n:19},'1番ハウス':{side:false,n:20},'2番ハウス':{side:true,n:27},'3番ハウス':{side:false,n:11},'屋外':null,'屋内':null};
+function fillRows(){
+  const h=ROWS[$('house').value];
+  $('posRow').hidden=!h;
+  if(!h)return;
+  $('sideBox').hidden=!h.side;
+  const keep=Number(store.get('hl_row',1));
+  $('rowNo').innerHTML=Array.from({length:h.n},(_,i)=>`<option value="${i+1}">${i+1}列目</option>`).join('');
+  $('rowNo').value=String(keep<=h.n?keep:1);
+}
+function posName(){
+  const h=ROWS[$('house').value];if(!h)return '';
+  return (h.side?$('side').value:'')+$('rowNo').value;
+}
+$('side').value=store.get('hl_side','北');
+$('house').addEventListener('change',()=>{store.set('hl_house',$('house').value);fillRows()});
+$('side').addEventListener('change',()=>store.set('hl_side',$('side').value));
+$('rowNo').addEventListener('change',()=>store.set('hl_row',$('rowNo').value));
+fillRows();
+
+// ---- 記録の表示 ----
+function renderLog(){
+  const ul=$('log');ul.innerHTML='';
+  const list=pending.map(r=>({...r,wait:true,time:new Date(r.ts).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})})).reverse().concat(records);
+  if(!list.length){ul.innerHTML='<li class="empty">まだ記録はありません</li>';return}
+  list.forEach(r=>{
+    const li=document.createElement('li');
+    const a=document.createElement('div');const b=document.createElement('b');b.textContent=fmt(r.ppfd);
+    const m=document.createElement('div');m.className='meta';
+    m.textContent=[r.time,r.house+(r.pos?' '+r.pos:''),fmt(r.lux)+' lx',r.src,r.memo||'',r.wait?'未送信':''].filter(Boolean).join('・');
+    a.append(b,m);
+    const v=document.createElement('span');v.className='meta';v.textContent=verdict(r.ppfd);
+    const x=document.createElement('button');x.textContent='×';x.setAttribute('aria-label','この記録を消す');
+    x.onclick=()=>removeRec(r,x);
+    li.append(a,v,x);ul.append(li);
+  });
+}
+function setStatus(){
+  const n=pending.length;
+  $('status').className='status'+(n?' warn':'');
+  $('statusTxt').textContent=n?`まだ送れていない記録が ${n}件 あります。電波のある場所で「送る」を押してください。`:'記録はすべてスプレッドシートに保存済みです。';
+  $('resend').hidden=!n;
+}
+async function loadRecords(){
+  if(!getKey()){showKey();renderLog();return}
+  try{
+    const j=await api('load');
+    records=j.records||[];cal=Number(j.cal)||1;calInfo();
+    if(/^https:\/\//.test(j.sheetUrl||'')){$('sheetLink').href=j.sheetUrl;$('sheetLink').hidden=false}
+    $('keyCard').hidden=true;
+  }catch(e){if(e.message==='net')$('statusTxt').textContent='電波がないため記録を読み込めませんでした。測定と記録はできます(あとで送ります)。'}
+  renderLog();
+}
+
+// ---- 送信(電波がないときは携帯にためて、あとで送る) ----
+let sending=false;
+async function flush(){
+  if(sending||!getKey())return;sending=true;$('resend').disabled=true;
+  while(pending.length){
+    try{await api('saveRecord',pending[0]);pending.shift();store.set('hl_pending',pending)}
+    catch(e){break}
+  }
+  sending=false;$('resend').disabled=false;setStatus();await loadRecords();
+}
+$('save').onclick=()=>{
+  if(!cur)return;
+  const r={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:Date.now(),
+    house:$('house').value,pos:posName(),lux:Math.round(cur.lux),ppfd:Math.round(cur.ppfd),
+    src:$('src').selectedOptions[0].textContent,how:cur.how==='cam'?'インカメラ+紙':'照度計の値',
+    t:lastEx&&cur.how==='cam'?lastEx.t:'',N:lastEx&&cur.how==='cam'?lastEx.N:'',iso:lastEx&&cur.how==='cam'?lastEx.iso:'',
+    cal:cur.how==='cam'?cal:'',memo:$('memo').value.trim()};
+  pending.push(r);store.set('hl_pending',pending);
+  $('save').disabled=true;msg('記録しました');renderLog();setStatus();
+  flush();
+};
+$('resend').onclick=flush;
+async function removeRec(r,btn){
+  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='消す?';setTimeout(()=>{btn.dataset.armed='';btn.textContent='×'},3000);return}
+  if(r.wait){pending=pending.filter(p=>p.id!==r.id);store.set('hl_pending',pending);renderLog();setStatus();return}
+  try{await api('deleteRecord',{id:r.id})}catch(e){msg('消せませんでした。電波のある場所でもう一度お試しください。')}
+  loadRecords();
+}
+
+// ---- 校正 ----
+function calInfo(){$('calInfo').textContent=cal===1?'校正なし(標準の計算式)。紙の種類で値が変わるので、一度校正するのがおすすめです。':`校正係数 ×${cal.toFixed(2)} を適用中`}
+$('calBtn').onclick=async()=>{
+  const v=parseFloat($('calLux').value);
+  if(!lastRaw){$('calInfo').textContent='先にカメラで1回測ってください';return}
+  if(!(v>0)){$('calInfo').textContent='照度計の値を入れてください';return}
+  cal=v/lastRaw;calInfo();show(lastRaw*cal,'cam');
+  try{await api('saveCal',{cal})}catch(e){$('calInfo').textContent+='(保存できませんでした。電波のある場所でもう一度押してください)'}
+};
+$('calReset').onclick=async()=>{cal=1;calInfo();if(lastRaw)show(lastRaw,'cam');try{await api('saveCal',{cal:1})}catch(e){}};
+
+// ---- 起動 ----
+calInfo();drawGauge(null);renderLog();setStatus();
+$('keyBtn').onclick=async()=>{const k=$('keyInput').value.trim();if(!k){$('keyMsg').textContent='合言葉を入れてください';return}
+  setKey(k);$('keyInput').value='';$('keyMsg').textContent='確かめています…';await loadRecords();if(!$('keyCard').hidden&&getKey())$('keyMsg').textContent='つながりませんでした。電波を確かめてもう一度押してください。';if(pending.length)flush()};
+$('keyInput').onkeydown=e=>{if(e.key==='Enter')$('keyBtn').click()};
+loadRecords().then(()=>{if(pending.length)flush()});
+window.addEventListener('online',flush);
+}
+</script>
+</body>
+</html>
